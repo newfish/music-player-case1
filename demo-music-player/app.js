@@ -52,8 +52,14 @@ window.addEventListener('DOMContentLoaded', async () => {
     IDFramework.initModels({ music: musicStore });
   }
 
-  IDFramework.IDController.register('fetchMusicList', './commands/FetchMusicListCommand.js');
-  IDFramework.IDController.register('musicControl', './commands/MusicControlCommand.js');
+  IDFramework.IDController.register(
+    'fetchMusicList',
+    new URL('./commands/FetchMusicListCommand.js', import.meta.url).href,
+  );
+  IDFramework.IDController.register(
+    'musicControl',
+    new URL('./commands/MusicControlCommand.js', import.meta.url).href,
+  );
 
   try {
     await IDFramework.dispatch('fetchMusicList');
