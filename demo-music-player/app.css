@@ -1,0 +1,55 @@
+/**
+ * MetaWeb 简单音乐播放器 — global theme (dark / tech)
+ * Layout structure may use UnoCSS utilities; skin uses --id-* variables.
+ */
+
+:root {
+  color-scheme: dark;
+  --id-bg-root: #070b12;
+  --id-bg-panel: #0d1420;
+  --id-bg-elevated: #121b2a;
+  --id-border-subtle: rgba(56, 189, 248, 0.22);
+  --id-border-strong: rgba(34, 211, 238, 0.45);
+  --id-text-main: #e8f1ff;
+  --id-text-muted: #8ba4c7;
+  --id-accent: #22d3ee;
+  --id-accent-dim: #0891b2;
+  --id-glow: rgba(34, 211, 238, 0.35);
+  --id-danger: #f87171;
+  --id-radius-panel: 14px;
+  --id-font-sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+[x-cloak] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--id-font-sans);
+  background: radial-gradient(ellipse 120% 80% at 50% -20%, rgba(34, 211, 238, 0.08), transparent),
+    var(--id-bg-root);
+  color: var(--id-text-main);
+}
+
+.music-app-shell {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 1.25rem 1rem 2rem;
+}
+
+.tech-grid-bg {
+  background-image: linear-gradient(rgba(34, 211, 238, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.04) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.cover-ring {
+  box-shadow: 0 0 0 1px var(--id-border-subtle), 0 0 32px var(--id-glow);
+}
+
+.track-row-active {
+  border-color: var(--id-border-strong) !important;
+  background: rgba(34, 211, 238, 0.06) !important;
+}

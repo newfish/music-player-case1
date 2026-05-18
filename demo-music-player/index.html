@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MetaWeb 简单音乐播放器</title>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <script>
+    window.addEventListener('alpine:init', () => {
+      Alpine.store('music', {
+        files: [],
+        isLoading: false,
+        error: null,
+        currentIndex: -1,
+        currentSrc: '',
+        isPlaying: false,
+        /** Default `all`: sequential + wrap to first after last track */
+        loopMode: 'all',
+        trackReplayToken: 0,
+      });
+
+      Alpine.store('app', {
+        isLogin: false,
+        userAddress: null,
+      });
+
+      Alpine.store('wallet', {
+        isConnected: false,
+        address: null,
+        publicKey: null,
+        network: null,
+      });
+    });
+  </script>
+  <script>
+    window.__unocss = { theme: {}, shortcuts: {}, rules: [] };
+  </script>
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@unocss/runtime"></script>
+  <link rel="stylesheet" href="./app.css">
+</head>
+<body class="tech-grid-bg">
+  <script type="module" src="../idframework/idframework.js"></script>
+  <script type="module" src="./idcomponents/id-music-header.js"></script>
+  <script type="module" src="./app.js"></script>
+
+  <div class="music-app-shell" x-data="musicApp()" x-init="init()">
+    <id-music-header></id-music-header>
+
+    <audio
+      x-ref="audio"
+      style="display:none"
+      playsinline
+      :src="$store.music.currentSrc || undefined"
+      @ended="onEnded()"
+      @loadedmetadata="onLoadedMeta()"
+    ></audio>
+
+    <div class="flex flex-col gap-4 md:flex-row md:items-stretch">
+      <!-- Player -->
+      <section
+        class="cover-ring shrink-0 rounded-[var(--id-radius-panel)] border border-[var(--id-border-subtle)] bg-[var(--id-bg-panel)] p-5 md:w-[380px]"
+        style="--un-rounded-br-xl: 14px;"
+      >
+        <div class="flex flex-col items-center gap-4">
+          <div
+            class="relative h-56 w-56 overflow-hidden rounded-xl border border-[var(--id-border-subtle)] bg-[var(--id-bg-elevated)]"
+          >
+            <template x-if="currentCover">
+              <img :src="currentCover" alt="" class="h-full w-full object-cover" />
+            </template>
+            <template x-if="!currentCover">
+              <div class="flex h-full w-full flex-col items-center justify-center gap-2 text-[var(--id-text-muted)]">
+                <svg class="h-16 w-16 opacity-40" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
+                </svg>
+                <span class="text-xs tracking-wider">META AUDIO</span>
+              </div>
+            </template>
+          </div>
+
+          <div class="w-full text-center">
+            <p class="truncate text-lg font-semibold text-[var(--id-text-main)]" x-text="currentTitle">—</p>
+            <p class="mt-1 truncate text-xs text-[var(--id-text-muted)]" x-text="currentMeta">—</p>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              class="rounded-lg border border-[var(--id-border-subtle)] bg-[var(--id-bg-elevated)] px-3 py-2 text-sm text-[var(--id-accent)] hover:border-[var(--id-border-strong)]"
+              @click="dispatchControl('prev')"
+            >上一首</button>
+            <button
+              type="button"
+              class="rounded-lg border border-[var(--id-accent)] bg-[var(--id-accent)] px-5 py-2 text-sm font-semibold text-[var(--id-bg-root)] hover:opacity-90"
+              @click="dispatchControl('togglePlay')"
+              x-text="$store.music.isPlaying ? '暂停' : '播放'"
+            >播放</button>
+            <button
+              type="button"
+              class="rounded-lg border border-[var(--id-border-subtle)] bg-[var(--id-bg-elevated)] px-3 py-2 text-sm text-[var(--id-accent)] hover:border-[var(--id-border-strong)]"
+              @click="dispatchControl('next')"
+            >下一首</button>
+          </div>
+
+          <button
+            type="button"
+            class="w-full rounded-lg border border-dashed border-[var(--id-border-subtle)] px-3 py-2 text-xs text-[var(--id-text-muted)] hover:border-[var(--id-border-strong)] hover:text-[var(--id-accent)]"
+            @click="dispatchControl('cycleLoop')"
+          >
+            循环：<span x-text="loopLabel"></span>
+          </button>
+        </div>
+      </section>
+
+      <!-- List -->
+      <section
+        class="min-h-[280px] flex-1 rounded-[var(--id-radius-panel)] border border-[var(--id-border-subtle)] bg-[var(--id-bg-panel)] p-4"
+      >
+        <div class="mb-3 flex items-center justify-between gap-2">
+          <h2 class="m-0 text-sm font-semibold uppercase tracking-wider text-[var(--id-accent)]">曲目列表</h2>
+          <span class="text-xs text-[var(--id-text-muted)]" x-show="!$store.music.isLoading">
+            <span x-text="$store.music.files.length"></span> 首
+          </span>
+        </div>
+
+        <div x-show="$store.music.isLoading" x-cloak class="rounded-lg border border-[var(--id-border-subtle)] bg-[var(--id-bg-elevated)] p-8 text-center text-sm text-[var(--id-text-muted)]">
+          正在从 metafile-indexer 加载音频列表…
+        </div>
+
+        <div x-show="!$store.music.isLoading && $store.music.error" x-cloak class="rounded-lg border border-[var(--id-danger)] bg-[rgba(248,113,113,0.08)] p-4 text-sm text-[var(--id-danger)]">
+          <strong class="block mb-1">加载失败</strong>
+          <span x-text="$store.music.error"></span>
+        </div>
+
+        <div x-show="!$store.music.isLoading && !$store.music.error && $store.music.files.length === 0" x-cloak class="rounded-lg border border-[var(--id-border-subtle)] bg-[var(--id-bg-elevated)] p-8 text-center text-sm text-[var(--id-text-muted)]">
+          暂无返回的音频文件（API 空列表）。
+        </div>
+
+        <ul class="m-0 max-h-[min(60vh,520px)] list-none space-y-1 overflow-y-auto p-0" x-show="!$store.music.isLoading && !$store.music.error && $store.music.files.length > 0">
+          <template x-for="(row, idx) in $store.music.files" :key="row.pin_id || idx">
+            <li>
+              <button
+                type="button"
+                class="flex w-full items-center gap-3 rounded-lg border border-transparent px-3 py-2.5 text-left text-sm transition-colors hover:border-[var(--id-border-subtle)] hover:bg-[var(--id-bg-elevated)]"
+                :class="{ 'track-row-active': idx === $store.music.currentIndex }"
+                @click="selectTrack(idx)"
+              >
+                <span class="w-6 shrink-0 text-xs text-[var(--id-text-muted)]" x-text="idx + 1"></span>
+                <span class="min-w-0 flex-1 truncate font-medium text-[var(--id-text-main)]" x-text="row.file_name"></span>
+                <span class="shrink-0 text-xs text-[var(--id-accent-dim)]" x-text="row.file_extension"></span>
+                <span class="shrink-0 text-xs text-[var(--id-text-muted)]" x-text="formatBytes(row.file_size)"></span>
+              </button>
+            </li>
+          </template>
+        </ul>
+      </section>
+    </div>
+
+    <p class="mt-6 text-center text-[10px] leading-relaxed text-[var(--id-text-muted)] opacity-80">
+      OSS 流地址前缀：<span class="select-all">https://metafs.oss-cn-beijing.aliyuncs.com/</span>
+      + <code class="text-[var(--id-accent)]">storage_path</code>（去掉前导 <code>/</code>）
+    </p>
+  </div>
+
+  <script>
+    function musicApp() {
+      return {
+        init() {
+          this.$watch('$store.music.isPlaying', (playing) => {
+            const a = this.$refs.audio;
+            if (!a || !a.src) return;
+            if (playing) {
+              a.play().catch(() => {});
+            } else {
+              a.pause();
+            }
+          });
+
+          this.$watch('$store.music.currentSrc', (src) => {
+            const a = this.$refs.audio;
+            if (!a) return;
+            if (!src) {
+              a.removeAttribute('src');
+              a.load();
+              return;
+            }
+          });
+
+          this.$watch('$store.music.trackReplayToken', () => {
+            const a = this.$refs.audio;
+            if (!a || !this.$store.music.isPlaying) return;
+            try {
+              a.currentTime = 0;
+              a.play().catch(() => {});
+            } catch (_) {}
+          });
+        },
+
+        get currentTitle() {
+          const m = Alpine.store('music');
+          const row = m.files[m.currentIndex];
+          return row ? row.title : '—';
+        },
+
+        get currentMeta() {
+          const m = Alpine.store('music');
+          const row = m.files[m.currentIndex];
+          if (!row) return '选择曲目开始播放';
+          return `${row.file_extension || ''} · ${this.formatBytes(row.file_size)}`;
+        },
+
+        get currentCover() {
+          const m = Alpine.store('music');
+          const row = m.files[m.currentIndex];
+          return row && row.coverUrl ? row.coverUrl : '';
+        },
+
+        get loopLabel() {
+          const mode = Alpine.store('music').loopMode || 'all';
+          if (mode === 'one') return '单曲循环';
+          if (mode === 'off') return '顺序（末尾停止）';
+          return '列表循环（默认顺序）';
+        },
+
+        formatBytes(n) {
+          const x = Number(n);
+          if (!Number.isFinite(x)) return '—';
+          if (x < 1024) return `${x} B`;
+          if (x < 1024 * 1024) return `${(x / 1024).toFixed(1)} KB`;
+          return `${(x / (1024 * 1024)).toFixed(2)} MB`;
+        },
+
+        selectTrack(index) {
+          if (window.IDFramework) {
+            IDFramework.dispatch('musicControl', { type: 'selectTrack', index });
+          }
+        },
+
+        dispatchControl(action) {
+          if (!window.IDFramework) return;
+          const map = {
+            togglePlay: 'togglePlay',
+            next: 'next',
+            prev: 'prev',
+            cycleLoop: 'cycleLoop',
+          };
+          IDFramework.dispatch('musicControl', { type: map[action] || action });
+        },
+
+        onEnded() {
+          if (window.IDFramework) {
+            IDFramework.dispatch('musicControl', { type: 'trackEnded' });
+          }
+        },
+
+        onLoadedMeta() {
+          const a = this.$refs.audio;
+          if (!a) return;
+          if (Alpine.store('music').isPlaying) {
+            a.play().catch(() => {});
+          }
+        },
+      };
+    }
+  </script>
+</body>
+</html>
